@@ -35,3 +35,22 @@ def coverage_beta(n: int, alpha: float):
     points is random: Beta(k, n + 1 - k). Returns (k, n + 1 - k)."""
     k = rank_needed(n, alpha)
     return k, n + 1 - k
+
+
+def weighted_quantile(scores, weights, test_weights, alpha: float) -> np.ndarray:
+    """Thresholds for weighted conformal prediction, one per test point.
+
+    Calibration point i carries weight w_i and the test point its own weight;
+    the threshold is the smallest score at which the normalised calibration
+    weight reaches 1 - alpha. With all weights equal this is conformal_quantile.
+    """
+    scores, weights = np.asarray(scores, np.float64), np.asarray(weights, np.float64)
+    test_weights = np.atleast_1d(np.asarray(test_weights, np.float64))
+    order = np.argsort(scores)
+    cum = np.cumsum(weights[order])
+    need = (1 - alpha) * (cum[-1] + test_weights)
+    idx = np.searchsorted(cum, need * (1 - 1e-12), side="left")
+    out = np.full(len(test_weights), np.inf)
+    ok = idx < len(scores)
+    out[ok] = scores[order][idx[ok]]
+    return out
