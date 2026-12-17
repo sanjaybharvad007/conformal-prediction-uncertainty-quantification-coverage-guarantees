@@ -33,3 +33,11 @@ def adaptive_conformal(scores, alpha: float = 0.1, gamma: float = 0.005, window:
         levels.append(a)
         a = a + gamma * (alpha - miss)
     return np.array(thresholds), np.array(misses), np.array(levels)
+
+
+def fixed_calibration(scores, alpha: float = 0.1, warmup: int = 100):
+    """Calibrate once on the first `warmup` scores and never again."""
+    scores = np.asarray(scores, np.float64)
+    k = int(np.ceil((warmup + 1) * (1 - alpha)))
+    q = np.sort(scores[:warmup])[min(k, warmup) - 1]
+    return np.full(len(scores) - warmup, q), scores[warmup:] > q
