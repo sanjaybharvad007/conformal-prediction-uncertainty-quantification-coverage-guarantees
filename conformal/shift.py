@@ -24,3 +24,25 @@ class WeightedSplitConformal:
         pred = self.model.predict(X)
         q = weighted_quantile(self.scores, self.weights, self.weight_fn(X), self.alpha)
         return pred - q, pred + q
+
+
+def estimate_weights(X_calibration, X_test, classifier=None):
+    """Learn the density ratio from the two samples of inputs alone: train a
+    classifier to tell them apart; its odds are the ratio. Returns weight_fn."""
+    from sklearn.linear_model import LogisticRegression
+    clf = classifier or LogisticRegression(max_iter=1000)
+    X = np.vstack([X_calibration, X_test])
+    labels = np.r_[np.zeros(len(X_calibration)), np.ones(len(X_test))]
+    clf.fit(X, labels)
+    prior = len(X_calibration) / len(X_test)
+
+    def weight_fn(A):
+        p = np.clip(clf.predict_proba(A)[:, 1], 1e-6, 1 - 1e-6)
+        return prior * p / (1 - p)
+    return weight_fn
+
+
+def effective_sample_size(weights) -> float:
+    """How many equally weighted points the weighted sample is worth."""
+    w = np.asarray(weights, np.float64)
+    return float(w.sum() ** 2 / (w * w).sum())
