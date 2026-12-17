@@ -38,3 +38,46 @@ All regression problems are synthetic so that the truth is known; classification
 11. [References](#11-references)
 
 ---
+
+## 1. Summary of findings
+
+| # | Finding | Section |
+|---|---|---|
+| 1 | **Average coverage matches the formula `⌈(n+1)(1−α)⌉/(n+1)` to within 0.1 points** at every calibration size from 10 to 2,000. | §5.1 |
+| 2 | **The guarantee is an average over calibration sets, and one set can be unlucky.** With 100 calibration points, 1 set in 20 gives under 84.9% on its future data. With 2,000: under 88.4%. | §5.1 |
+| 3 | **Thresholds from training errors fail in proportion to overfitting**: 90% for a linear model, 82% for boosting, 58% for a random forest. | §5.1 |
+| 4 | **Model quality buys width, not coverage.** Mean-only, linear and boosted models all cover 90%; widths are 3.75, 3.18 and 2.57. | §5.2 |
+| 5 | **Constant-width intervals hide a 46-point gap in coverage** between quiet and noisy regions. Normalised intervals and CQR cut it to 6 and 7 points and are also narrower overall. | §5.3 |
+| 6 | **Quantile regression alone under-covers** (87.5%); the conformal step adds 0.13 of width and brings it to 90.0%. | §5.3 |
+| 7 | **CV+ and jackknife+ are steadier than splitting when data are scarce**: same coverage, and half the run-to-run variation in width (8 against 16). The average width is almost the same. | §5.4 |
+| 8 | **For classification, smaller sets and fairer sets pull in opposite directions.** LAC gives 1.59 labels per set and covers its worst digit 74.5% of the time; APS gives 2.03 and 81.3%. | §5.5 |
+| 9 | **Under covariate shift the fix has a price.** Weighted conformal restores coverage, with intervals 2.3 times wider at a two-standard-deviation shift, and 9% of them infinite. | §5.6 |
+| 10 | **Under drift, long-run coverage is easy and local coverage is a trade-off.** Every adaptive setting gives 90.0% overall; the worst 250-step stretch ranges from 74.5% to 88.4% depending on how fast it adapts, and the fastest setting returns infinite intervals 7% of the time. | §5.7 |
+
+---
+
+## 2. The idea in one paragraph
+
+Train any model. On a calibration set the model has not seen, compute a *score* for each point that says how wrong the model was (for regression, the absolute error). Sort the `n` scores. A new point's score is equally likely to fall in any of the `n + 1` gaps between and around them, provided the new point and the calibration points are exchangeable (drawn the same way, in no special order). So it is below the `k`-th smallest score with probability `k/(n+1)`. Choose `k = ⌈(n+1)(1−α)⌉`, call that score `q`, and predict "model ± q". Nothing was assumed about the model or the distribution.
+
+Everything else in this repository is a different choice of score, or a repair for when exchangeability fails. Derivations: [`docs/THEORY.md`](docs/THEORY.md).
+
+---
+
+## 3. What is implemented
+
+| Module | Method | What it adds |
+|---|---|---|
+| `quantile.py` | conformal quantile; weighted quantile | the core, and its exact coverage law |
+| `regression.py` | split conformal | constant-width intervals around any model |
+| | normalised conformal | width proportional to a learned difficulty |
+| | conformalized quantile regression (CQR) | calibrated quantile bands; asymmetric |
+| | CV+ and jackknife+ | no data set aside for calibration |
+| `classification.py` | LAC, APS, RAPS | label sets by three scores |
+| | per-class calibration | coverage for every class separately |
+| `shift.py` | weighted split conformal | test inputs from another distribution |
+| | density-ratio estimation | learns the weights from unlabeled inputs |
+| `online.py` | adaptive conformal inference | drifting streams |
+| `metrics.py` | coverage, width, by group, by class, by set size | |
+
+---
