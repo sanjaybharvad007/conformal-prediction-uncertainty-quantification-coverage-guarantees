@@ -30,3 +30,23 @@ def all_scores(proba, method: str = "aps", u=None, lam: float = 0.0, k_reg: int 
     scores = np.empty_like(sorted_scores)
     np.put_along_axis(scores, order, sorted_scores, axis=1)
     return scores
+
+
+class ConformalClassifier:
+    """Calibrate on predicted probabilities and true labels; then turn new
+    probabilities into label sets.
+
+    randomized: in aps/raps, count only a random share of each class's own
+        probability. Coverage is the same either way; the sets are much smaller
+        with it. Needs an rng at calibration and prediction.
+    per_class:  calibrate a separate threshold for each class (Mondrian), so
+        that coverage holds for every class and not only on average.
+    include_top: always put the most likely label in the set. Without it a set
+        can be empty, which is a valid answer ("nothing looks plausible") that
+        many applications cannot use. Coverage can only go up.
+    """
+
+    def __init__(self, method: str = "aps", alpha: float = 0.1, randomized: bool = True, per_class: bool = False, lam: float = 0.01, k_reg: int = 1,
+                 include_top: bool = False):
+        self.method, self.alpha, self.randomized, self.per_class, self.lam, self.k_reg = method, alpha, randomized, per_class, lam, k_reg
+        self.include_top = include_top
