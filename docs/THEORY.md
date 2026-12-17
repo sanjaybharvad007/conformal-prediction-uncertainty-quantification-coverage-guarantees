@@ -41,3 +41,29 @@ Let `μ₋ᵢ` be the model fitted without point `i`'s fold and `Rᵢ = |yᵢ �
     [ ⌊α(n+1)⌋-th smallest of {μ₋ᵢ(x) − Rᵢ} ,  ⌈(1−α)(n+1)⌉-th smallest of {μ₋ᵢ(x) + Rᵢ} ]
 
 Using each point's own left-out model on the test point (not one model fitted to everything) is what yields a guarantee: coverage at least `1 − 2α` always, and close to `1 − α` when the fitting procedure is stable.
+
+## Classification scores
+
+- **LAC**: `1 − p(y|x)`. The set is every label with probability at least `1 − q`.
+- **APS**: sort labels by probability; the score of a label is the total probability of labels ranked above it, plus `U` times its own, `U` uniform on [0, 1]. If the probabilities are correct this score is uniform given `x`, so the sets have the right coverage conditionally on `x`, not only on average. If they are not correct, only the average is guaranteed.
+- **RAPS**: APS plus `λ · max(0, rank − k_reg)`.
+
+Calibrating separately on the calibration points of each class gives coverage at least `1 − α` within every class, because the argument above applies to each class's points on their own.
+
+## Covariate shift
+
+Suppose calibration inputs come from `P`, test inputs from `Q`, and `y | x` is the same. Let `w(x) = dQ/dP(x)`. The scores are no longer exchangeable but are *weighted* exchangeable, and the rank argument goes through with probabilities
+
+    pᵢ = w(xᵢ) / (Σⱼ w(xⱼ) + w(x_test)),      p_test = w(x_test) / (same)
+
+The threshold is the smallest calibration score at which the cumulative `pᵢ` reaches `1 − α`; if the calibration points never reach it, the threshold is `+∞`. `w` is needed only up to a constant.
+
+Density ratio from a classifier: label calibration inputs 0 and test inputs 1 and fit `c(x) = P(label 1 | x)`. Then `w(x) ∝ c(x) / (1 − c(x))`.
+
+## Adaptive conformal inference
+
+Keep a working level `α_t`. At each step use the `1 − α_t` quantile of recent scores, observe whether the new score exceeds it (`err_t` = 1 or 0), and set
+
+    α_{t+1} = α_t + γ (α − err_t)
+
+Summing the updates gives `|mean of err − α| ≤ (max(α₁, 1−α₁) + γ) / (γ T)`: the long-run miss rate converges to `α` for every sequence of scores whatsoever, at rate `1/(γT)`. Larger `γ` converges faster and lets `α_t` wander outside [0, 1], where the interval is infinite or empty.
