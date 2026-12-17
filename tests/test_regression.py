@@ -51,3 +51,36 @@ def test_a_better_model_gives_narrower_intervals_not_more_coverage():
         out[name] = (metrics.coverage(lo, hi, yt), metrics.mean_width(lo, hi))
     assert abs(out["constant"][0] - out["boosting"][0]) < 0.03
     assert out["boosting"][1] < 0.9 * out["constant"][1]
+
+
+def test_normalized_intervals_are_wider_where_the_noise_is_larger():
+    rng = np.random.default_rng(3)
+    (xa, ya), (xc, yc), (xt, yt) = split(rng, (4000, 1000, 5000))
+    m = NormalizedConformal(GradientBoostingRegressor(random_state=0), GradientBoostingRegressor(random_state=1), 0.1).fit(xa, ya).calibrate(xc, yc)
+    lo, hi = m.interval(xt)
+    easy, hard = np.abs(xt[:, 0]) < 0.5, np.abs(xt[:, 0]) > 1.5
+    assert (hi - lo)[hard].mean() > 1.8 * (hi - lo)[easy].mean()
+    assert metrics.coverage(lo, hi, yt) == pytest.approx(0.9, abs=0.03)
+    assert (m.spread(xt) >= m.floor).all()
+
+
+def test_cqr_adapts_and_covers():
+    rng = np.random.default_rng(4)
+    (xa, ya), (xc, yc), (xt, yt) = split(rng, (4000, 1000, 5000))
+    q = lambda a: GradientBoostingRegressor(loss="quantile", alpha=a, random_state=0)
+    m = ConformalizedQuantileRegression(q(0.05), q(0.95), 0.1).fit(xa, ya).calibrate(xc, yc)
+    lo, hi = m.interval(xt)
+    assert metrics.coverage(lo, hi, yt) == pytest.approx(0.9, abs=0.03)
+    groups = (np.abs(xt[:, 0]) > 1.0).astype(int)
+    by = metrics.coverage_by_group(lo, hi, yt, groups)
+    assert abs(by[0] - by[1]) < 0.06                         # near the target in both the easy and the hard region
+    plain = SplitConformal(GradientBoostingRegressor(random_state=0), 0.1).fit(xa, ya).calibrate(xc, yc)
+    by_plain = metrics.coverage_by_group(*plain.interval(xt), yt, groups)
+    assert by_plain[0] - by_plain[1] > 0.1                   # constant-width intervals over-cover easy points and under-cover hard ones
+
+
+def test_cqr_can_shrink_a_band_that_is_too_wide():
+    rng = np.random.default_rng(5)
+    (xa, ya), (xc, yc), _ = split(rng, (3000, 1000, 10))
+    q = lambda a: GradientBoostingRegressor(loss="quantile", alpha=a, random_state=0)
+    assert ConformalizedQuantileRegression(q(0.005), q(0.995), 0.1).fit(xa, ya).calibrate(xc, yc).q < 0
