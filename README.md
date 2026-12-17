@@ -120,3 +120,42 @@ The figure at the top. 5,000 random calibration sets per size; coverage measured
 - **The mean is exact**, and slightly above 90% for small sets because of the rounding up in `k`.
 - **Nearly half of all calibration sets give slightly under 90%** on their own future data. The promise is about the average over calibration sets. For one fixed set the coverage is a Beta-distributed random number, tightly concentrated only when the set is large. The measured spread matches the Beta law (8.4 against 8.3 points at `n = 10`).
 - **Held-out data are not optional.** A model's errors on its own training data are smaller than its errors on new data, by an amount that depends on how much it memorised.
+
+### 5.2 Model quality
+
+| Model | Its error (RMSE) | Coverage | Mean width |
+|---|---:|---:|---:|
+| Always predict the mean | 1.16 | 89.9% | 3.75 |
+| Linear model | 1.01 | 90.1% | 3.18 |
+| Gradient boosting | 0.81 | 90.2% | 2.57 |
+
+Conformal prediction is honest about a bad model: it does not hide the errors, it reports them as width.
+
+### 5.3 Easy regions and hard regions
+
+![Coverage and width by region](results/figures/fig2_adaptivity.png)
+
+The noise in this problem grows with `|x|`. Coverage by region:
+
+| Method | Overall | Width | `\|x\|` < 0.5 | 0.5–1 | 1–1.5 | 1.5–2 | > 2 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Split conformal | 89.8% | 2.50 | 99.7% | 94.2% | 81.2% | 68.4% | 53.8% |
+| Normalised | 90.2% | 2.43 | 91.5% | 90.0% | 89.5% | 89.2% | 85.5% |
+| CQR | 90.0% | 2.31 | 91.7% | 90.9% | 87.5% | 88.1% | 84.6% |
+| Quantile regression, uncalibrated | 87.5% | 2.18 | 87.9% | 88.9% | 85.7% | 86.9% | 83.6% |
+
+- **All three conformal methods keep the promise** (about 90% overall) and only two of them are useful to someone whose inputs are in the noisy region.
+- **Adaptive methods track the ideal width** (the right panel's dotted line, computed from the true noise) closely up to `|x| = 2` and are too narrow beyond it, where training data are rare.
+- **Coverage per region is not guaranteed by any of them.** It is as good as the underlying difficulty or quantile model.
+
+### 5.4 Little data
+
+Diabetes data, 200 points available, linear model, 200 random draws.
+
+| Method | Coverage | Mean width | Variation of width between draws |
+|---|---:|---:|---:|
+| Split conformal (100 to fit, 100 to calibrate) | 89.8% | 189 | 16 |
+| CV+, 10 folds | 90.4% | 186 | 8 |
+| Jackknife+ (200 fits) | 90.2% | 185 | 8 |
+
+CV+ uses every point both for fitting and for calibration. The gain in average width is 2%; the gain in reliability is a halving of the variation. Jackknife+ costs 20 times more than CV+ for no further benefit here.
