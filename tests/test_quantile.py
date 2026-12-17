@@ -38,3 +38,31 @@ def test_coverage_given_one_calibration_set_follows_the_beta_law():
     a, b = coverage_beta(n, alpha)
     assert q.mean() == pytest.approx(stats.beta(a, b).mean(), abs=0.001)
     assert q.std() == pytest.approx(stats.beta(a, b).std(), rel=0.03)
+
+
+def test_the_guarantee_does_not_depend_on_the_distribution():
+    rng = np.random.default_rng(1)
+    for draw in (rng.standard_cauchy, lambda s: rng.exponential(size=s) ** 3, lambda s: rng.integers(0, 1000, s).astype(float) + rng.random(s)):
+        cal, test = draw((40_000, 49)), draw(40_000)
+        q = np.sort(cal, axis=1)[:, rank_needed(49, 0.1) - 1]
+        assert (test <= q).mean() == pytest.approx(0.9, abs=0.006)
+
+
+def test_equal_weights_reduce_to_the_ordinary_quantile():
+    rng = np.random.default_rng(2)
+    for n in (9, 20, 77):
+        s = rng.random(n)
+        for alpha in (0.1, 0.25):
+            assert weighted_quantile(s, np.ones(n), 1.0, alpha)[0] == conformal_quantile(s, alpha)
+
+
+def test_weights_move_the_threshold_toward_heavy_points():
+    s = np.arange(1.0, 11.0)
+    up = weighted_quantile(s, np.where(s > 5, 10.0, 1.0), 1.0, 0.3)[0]
+    down = weighted_quantile(s, np.where(s > 5, 0.1, 1.0), 1.0, 0.3)[0]
+    assert up > conformal_quantile(s, 0.3) > down
+
+
+def test_a_heavy_test_point_can_make_the_threshold_infinite():
+    out = weighted_quantile(np.arange(10.0), np.ones(10), np.array([0.5, 1.0, 50.0]), 0.1)
+    assert np.isfinite(out[0]) and out[2] == np.inf
