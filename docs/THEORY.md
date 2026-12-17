@@ -21,3 +21,23 @@ Given the calibration set, the coverage over future points is `F(S₍k₎)` wher
     coverage | calibration set  ~  Beta(k, n + 1 − k)
 
 Its mean is `k/(n+1)` (the marginal guarantee) and its standard deviation about `sqrt(α(1−α)/n)`: 3 points at `n = 100`, 0.7 at `n = 2,000`.
+
+## Split conformal regression
+
+Score `|y − μ(x)|`. The event `S_{n+1} ≤ q` is `y ∈ [μ(x) − q, μ(x) + q]`.
+
+## Normalised scores
+
+Score `|y − μ(x)| / σ(x)` for any positive function `σ` fixed in advance. The interval is `μ(x) ± q σ(x)`. Coverage is the same; width now varies.
+
+## Conformalized quantile regression
+
+With fitted quantile functions `lo(x)` and `hi(x)`, score `max(lo(x) − y, y − hi(x))`: positive when `y` is outside the band (by how much), negative when inside (by its distance to the nearer edge). The interval is `[lo(x) − q, hi(x) + q]`. `q` may be negative, which shrinks a band that was too wide.
+
+## CV+ and jackknife+
+
+Let `μ₋ᵢ` be the model fitted without point `i`'s fold and `Rᵢ = |yᵢ − μ₋ᵢ(xᵢ)|`. The interval for a new `x` is
+
+    [ ⌊α(n+1)⌋-th smallest of {μ₋ᵢ(x) − Rᵢ} ,  ⌈(1−α)(n+1)⌉-th smallest of {μ₋ᵢ(x) + Rᵢ} ]
+
+Using each point's own left-out model on the test point (not one model fitted to everything) is what yields a guarantee: coverage at least `1 − 2α` always, and close to `1 − α` when the fitting procedure is stable.
