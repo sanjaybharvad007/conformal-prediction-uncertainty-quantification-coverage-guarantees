@@ -71,3 +71,27 @@ def test_long_run_miss_rate_converges_whatever_the_stream_does():
     adversarial = np.arange(6000.0)                      # every score larger than all before it
     _, miss, _ = online.adaptive_conformal(adversarial, 0.1, gamma=0.01)
     assert miss.mean() == pytest.approx(0.1, abs=0.01)
+
+
+def test_without_adaptation_drift_costs_coverage():
+    rng = np.random.default_rng(5)
+    scores, _ = data.drifting_scores(6000, rng, "ramp")
+    _, fixed = online.fixed_calibration(scores, 0.1, warmup=500)
+    _, rolling, _ = online.adaptive_conformal(scores, 0.1, gamma=0.0, window=500, warmup=500)
+    assert fixed.mean() > 0.3 and 0.1 < rolling.mean() < fixed.mean()
+
+
+def test_on_a_stable_stream_everything_is_calibrated():
+    rng = np.random.default_rng(6)
+    scores, _ = data.drifting_scores(20_000, rng, "stable")
+    _, fixed = online.fixed_calibration(scores, 0.1, warmup=2000)
+    assert fixed.mean() == pytest.approx(0.1, abs=0.02)
+
+
+def test_drift_generators():
+    rng = np.random.default_rng(7)
+    for kind, last in (("ramp", 3.0), ("jump", 1.0), ("stable", 1.0)):
+        s, scale = data.drifting_scores(3000, rng, kind)
+        assert (s >= 0).all() and scale[0] == pytest.approx(1.0) and scale[-1] == pytest.approx(last, abs=0.01)
+    X, y = data.noisy_digits(rng)
+    assert X.shape == (1797, 64) and set(y) == set(range(10))
