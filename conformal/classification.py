@@ -50,3 +50,28 @@ class ConformalClassifier:
                  include_top: bool = False):
         self.method, self.alpha, self.randomized, self.per_class, self.lam, self.k_reg = method, alpha, randomized, per_class, lam, k_reg
         self.include_top = include_top
+
+    def _scores(self, proba, rng):
+        u = None
+        if self.randomized and self.method != "lac":
+            if rng is None:
+                raise ValueError("randomized sets need an rng")
+            u = rng.random(len(proba))
+        return all_scores(proba, self.method, u, self.lam, self.k_reg)
+
+    def calibrate(self, proba, y, rng=None):
+        y = np.asarray(y)
+        true_scores = self._scores(proba, rng)[np.arange(len(y)), y]
+        n_classes = np.asarray(proba).shape[1]
+        if self.per_class:
+            self.q = np.array([conformal_quantile(true_scores[y == k], self.alpha) for k in range(n_classes)])
+        else:
+            self.q = np.full(n_classes, conformal_quantile(true_scores, self.alpha))
+        return self
+
+    def predict_sets(self, proba, rng=None) -> np.ndarray:
+        """Boolean matrix (n, classes): which labels are in each set."""
+        sets = self._scores(proba, rng) <= self.q
+        if self.include_top:
+            sets[np.arange(len(sets)), np.argmax(proba, axis=1)] = True
+        return sets
