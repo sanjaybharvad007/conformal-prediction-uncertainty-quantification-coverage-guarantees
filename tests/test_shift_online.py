@@ -47,3 +47,27 @@ def test_estimated_weights_track_the_true_ratio():
     b, _ = data.heteroscedastic(20_000, rng, shift=SHIFT)
     est, true = estimate_weights(a, b)(a), data.shift_ratio(a, SHIFT)
     assert np.corrcoef(np.log(est), np.log(true))[0, 1] > 0.99
+
+
+def test_effective_sample_size():
+    assert effective_sample_size(np.ones(50)) == pytest.approx(50)
+    assert effective_sample_size(np.r_[np.ones(49), 1000.0]) < 1.2
+
+
+def test_adaptive_update_rule_by_hand():
+    scores = np.r_[np.linspace(0.01, 1.0, 100), 5.0, 0.5, 0.5]
+    q, miss, level = online.adaptive_conformal(scores, alpha=0.1, gamma=0.05, window=100, warmup=100)
+    assert miss.tolist() == [True, False, False]
+    assert level[0] == pytest.approx(0.1) and level[1] == pytest.approx(0.1 + 0.05 * (0.1 - 1)) and level[2] == pytest.approx(level[1] + 0.05 * 0.1)
+    assert q[1] > q[0]                                   # after a miss the threshold goes up
+
+
+def test_long_run_miss_rate_converges_whatever_the_stream_does():
+    rng = np.random.default_rng(4)
+    for kind in ("ramp", "jump", "stable"):
+        scores, _ = data.drifting_scores(6000, rng, kind)
+        _, miss, _ = online.adaptive_conformal(scores, 0.1, gamma=0.01)
+        assert miss.mean() == pytest.approx(0.1, abs=0.01)
+    adversarial = np.arange(6000.0)                      # every score larger than all before it
+    _, miss, _ = online.adaptive_conformal(adversarial, 0.1, gamma=0.01)
+    assert miss.mean() == pytest.approx(0.1, abs=0.01)
