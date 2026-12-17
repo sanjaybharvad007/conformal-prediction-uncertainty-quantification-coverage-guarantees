@@ -52,3 +52,37 @@ class NormalizedConformal:
     def calibrate(self, X, y):
         self.q = conformal_quantile(np.abs(y - self.model.predict(X)) / self.spread(X), self.alpha)
         return self
+
+    def interval(self, X):
+        pred, half = self.model.predict(X), self.q * self.spread(X)
+        return pred - half, pred + half
+
+
+class ConformalizedQuantileRegression:
+    """CQR (Romano, Patterson, Candes, 2019). Two models predict a low and a high
+    quantile; calibration widens or narrows the band by one number so that the
+    coverage is right. Intervals adapt in width and need not be symmetric."""
+
+    def __init__(self, low_model, high_model, alpha: float = 0.1):
+        self.low_model, self.high_model, self.alpha = low_model, high_model, alpha
+
+    def fit(self, X, y):
+        self.low_model.fit(X, y)
+        self.high_model.fit(X, y)
+        return self
+
+    def calibrate(self, X, y):
+        low, high = self.low_model.predict(X), self.high_model.predict(X)
+        self.q = conformal_quantile(np.maximum(low - y, y - high), self.alpha)
+        return self
+
+    def interval(self, X):
+        return self.low_model.predict(X) - self.q, self.high_model.predict(X) + self.q
+
+
+class CVPlus:
+    """CV+ and jackknife+ (Barber, Candes, Ramdas, Tibshirani, 2021): no separate
+    calibration set. Each point's error is measured by a model that did not
+    train on it, and the interval combines the fold models' predictions with
+    those errors. folds = len(X) gives jackknife+. Guaranteed coverage is
+    1 - 2 alpha; in practice it is close to 1 - alpha."""
