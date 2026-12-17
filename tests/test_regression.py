@@ -84,3 +84,34 @@ def test_cqr_can_shrink_a_band_that_is_too_wide():
     (xa, ya), (xc, yc), _ = split(rng, (3000, 1000, 10))
     q = lambda a: GradientBoostingRegressor(loss="quantile", alpha=a, random_state=0)
     assert ConformalizedQuantileRegression(q(0.005), q(0.995), 0.1).fit(xa, ya).calibrate(xc, yc).q < 0
+
+
+def test_cv_plus_matches_a_direct_computation():
+    rng = np.random.default_rng(6)
+    X, y = data.heteroscedastic(30, rng)
+    xt = rng.standard_normal((4, 3))
+    m = CVPlus(LinearRegression, folds=30, alpha=0.2, seed=0).fit(X, y)
+    lo, hi = m.interval(xt)
+    for j in range(4):
+        lows, highs = [], []
+        for i in range(30):
+            keep = np.arange(30) != i
+            model = LinearRegression().fit(X[keep], y[keep])
+            r = abs(y[i] - model.predict(X[i:i + 1])[0])
+            p = model.predict(xt[j:j + 1])[0]
+            lows.append(p - r)
+            highs.append(p + r)
+        assert lo[j] == pytest.approx(np.sort(lows)[int(np.floor(0.2 * 31)) - 1])
+        assert hi[j] == pytest.approx(np.sort(highs)[int(np.ceil(0.8 * 31)) - 1])
+
+
+def test_cv_plus_covers_and_uses_all_the_data():
+    rng = np.random.default_rng(7)
+    cov = []
+    for _ in range(80):
+        X, y = data.heteroscedastic(100, rng)
+        xt, yt = data.heteroscedastic(500, rng)
+        m = CVPlus(LinearRegression, folds=10, alpha=0.1, seed=0).fit(X, y)
+        cov.append(metrics.coverage(*m.interval(xt), yt))
+        assert len(m.models) == 10 and len(m.residuals) == 100
+    assert np.mean(cov) > 0.88
