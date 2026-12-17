@@ -23,3 +23,15 @@ def set_coverage(sets, y) -> float:
 
 def mean_set_size(sets) -> float:
     return float(sets.sum(axis=1).mean())
+
+
+def coverage_by_class(sets, y) -> np.ndarray:
+    hit = sets[np.arange(len(y)), y]
+    return np.array([hit[y == k].mean() if (y == k).any() else np.nan for k in range(sets.shape[1])])
+
+
+def coverage_by_set_size(sets, y) -> dict:
+    """Coverage among samples whose set has a given size. Adaptive methods keep
+    this near the target at every size; non-adaptive ones do not."""
+    hit, size = sets[np.arange(len(y)), y], sets.sum(axis=1)
+    return {int(s): float(hit[size == s].mean()) for s in np.unique(size)}
