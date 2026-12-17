@@ -87,3 +87,40 @@ def fig_adaptivity():
     for ax in axes:
         ax.set_xlabel("region of the input (noise grows to the right)")
     save(fig, "fig2_adaptivity.png")
+
+
+def fig_classification():
+    m = R["classification"]["methods"]
+    names = list(m)
+    import textwrap
+    short = ["\n".join(textwrap.wrap(n, 11)) for n in names]
+    colors = [BLUE if "APS" in n or n == "RAPS" else ORANGE for n in names]
+    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.2))
+    bars(axes[0], short, [100 * m[n]["coverage"] for n in names], colors, fontsize=7.5)
+    target_line(axes[0]); axes[0].set_ylim(70, 100); axes[0].set_title("Coverage, percent")
+    bars(axes[1], short, [m[n]["size"] for n in names], colors, "{:.2f}", fontsize=7.5)
+    axes[1].set_title("Labels per set")
+    bars(axes[2], short, [100 * m[n]["worst_class"] for n in names], colors, fontsize=7.5)
+    target_line(axes[2]); axes[2].set_ylim(60, 100); axes[2].set_title("Coverage of the worst digit, percent")
+    save(fig, "fig3_classification.png")
+
+
+def fig_shift():
+    rows = R["covariate_shift"]
+    x = [f"{r['shift']:g}" for r in rows]
+    fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.2))
+    axes[0].plot(x, [100 * r["plain"] for r in rows], color=ORANGE, lw=2, marker="o", ms=5, mec="white", label="ordinary conformal")
+    axes[0].plot(x, [100 * r["true_weights"] for r in rows], color=BLUE, lw=2, marker="o", ms=5, mec="white", label="weighted, true density ratio")
+    axes[0].plot(x, [100 * r["estimated_weights"] for r in rows], color=AQUA, lw=2, ls="--", marker="o", ms=5, mec="white", label="weighted, ratio learned from the inputs")
+    target_line(axes[0])
+    axes[0].set_ylabel("coverage on the shifted test data, percent")
+    axes[0].set_title("Test inputs drift away from the calibration inputs")
+    axes[0].set_ylim(55, 100)
+    axes[0].legend(loc="lower left", fontsize=8.5)
+    axes[1].plot(x, [r["effective_sample_size"] for r in rows], color=BLUE, lw=2, marker="o", ms=5, mec="white")
+    axes[1].set_ylabel("calibration points the weighted sample is worth (of 1,000)")
+    axes[1].set_title("The price: fewer effective calibration points")
+    axes[1].set_ylim(0, 1050)
+    for ax in axes:
+        ax.set_xlabel("shift of the test inputs, in standard deviations")
+    save(fig, "fig4_covariate_shift.png")
