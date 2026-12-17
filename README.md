@@ -197,3 +197,35 @@ Test inputs are moved toward the noisy region by `s` standard deviations; calibr
 
 - **The density ratio can be learned from unlabeled inputs alone**, by training a classifier to tell calibration inputs from test inputs: the learned weights give the same coverage as the true ones.
 - **The repair consumes calibration data.** At a shift of 2, the 1,000 weighted points are worth 55, and when a test point is far outside the calibration data the method correctly answers "I cannot bound this" with an infinite interval.
+
+### 5.7 Drift
+
+![Drift](results/figures/fig5_drift.png)
+
+A stream of 6,000 errors whose scale changes over time.
+
+| | Errors grow threefold: coverage | worst 250 steps | Errors double then return: coverage | worst 250 steps | Infinite intervals |
+|---|---:|---:|---:|---:|---:|
+| Calibrate once | 62.7% | 41.4% | 78.8% | 52.0% | 0% |
+| Rolling window of 500 | 88.5% | 82.9% | 89.7% | 70.0% | 0% |
+| Adaptive, γ = 0.001 | 89.8% | 84.5% | 90.1% | 74.5% | 0% |
+| Adaptive, γ = 0.005 | 90.0% | 85.8% | 90.0% | 82.1% | 0% |
+| Adaptive, γ = 0.02 | 90.0% | 87.6% | 90.0% | 85.7% | 0.3% |
+| Adaptive, γ = 0.1 | 90.0% | 88.8% | 90.0% | 88.4% | 7% |
+
+- **A rolling window follows slow drift and is caught out by a jump**: it needs hundreds of steps to refill.
+- **Adaptive conformal inference** raises its target after each miss and lowers it after each hit. Its long-run coverage is 90.0% on every stream, including a test stream in which every score is larger than all before it.
+- **The step size γ is a real choice.** Small values react slowly; large values react fast and oscillate, sometimes asking for more than 100% coverage, which means an infinite interval.
+
+---
+
+## 6. What did not work
+
+- **My description of randomised APS was wrong.** I wrote, and tested, that without randomisation APS "over-covers". It does not: both versions cover 90%. What changes is the size of the sets (2.71 against 2.03). The test had passed by chance on one draw. The docstring and the test now say what is true.
+- **Empty prediction sets surprised me.** APS returned no label at all for 3% to 6% of samples: when the model is very sure, even its top label can score above the threshold. An empty set is a legitimate output but an awkward one, so there is now an `include_top` option. It raises coverage to 93.1%, so it is off by default to keep the stated coverage exact.
+- **APS's promise of even coverage across difficulty did not hold on real data** (§5.5).
+- **I expected CV+ to give clearly narrower intervals** than splitting. The average is 2% narrower. The benefit is stability.
+- **A test threshold was too optimistic**: LAC's coverage gap between easy and hard samples was 6 points in simulation, where I had asserted 10.
+- **Weighted conformal over-covers at large shifts** (92.9%), because the weights are so uneven that the quantile is set by a handful of points.
+
+---
