@@ -37,3 +37,53 @@ def bars(ax, labels, values, colors, fmt="{:.1f}", fontsize=8.5):
         ax.text(i, v, fmt.format(v), ha="center", va="bottom", fontsize=8)
     ax.set_xticks(range(len(labels)), labels, fontsize=fontsize)
     ax.grid(axis="x", visible=False)
+
+
+def fig_guarantee():
+    rows = R["guarantee"]["by_size"]
+    fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.2))
+    x = [str(r["n"]) for r in rows]
+    axes[0].plot(x, [100 * r["theory_mean"] for r in rows], color=ORANGE, lw=5, alpha=0.5, label="theory: average")
+    axes[0].plot(x, [100 * r["mean"] for r in rows], color=BLUE, lw=2, marker="o", ms=5, mec="white", label="measured: average over calibration sets")
+    axes[0].plot(x, [100 * r["p05"] for r in rows], color=REF, lw=2, marker="o", ms=5, mec="white", label="measured: an unlucky calibration set (5th percentile)")
+    target_line(axes[0])
+    axes[0].set_xlabel("calibration points")
+    axes[0].set_ylabel("coverage of new points, percent")
+    axes[0].set_title("The guarantee, and how much luck is left")
+    axes[0].set_ylim(70, 100)
+    axes[0].legend(loc="lower right", fontsize=8.5)
+    naive = R["guarantee"]["naive"]
+    xs = np.arange(len(naive))
+    axes[1].bar(xs - 0.2, [100 * r["training_residuals"] for r in naive], 0.38, color=ORANGE, label="threshold from the training errors")
+    axes[1].bar(xs + 0.2, [100 * r["split_conformal"] for r in naive], 0.38, color=BLUE, label="threshold from held-out errors (split conformal)")
+    for xi, r in zip(xs, naive):
+        axes[1].text(xi - 0.2, 100 * r["training_residuals"], f"{100 * r['training_residuals']:.0f}", ha="center", va="bottom", fontsize=8)
+        axes[1].text(xi + 0.2, 100 * r["split_conformal"], f"{100 * r['split_conformal']:.0f}", ha="center", va="bottom", fontsize=8)
+    target_line(axes[1])
+    axes[1].set_xticks(xs, [r["model"] for r in naive])
+    axes[1].set_ylim(0, 112)
+    axes[1].set_title("Why the calibration data must be held out")
+    axes[1].grid(axis="x", visible=False)
+    axes[1].legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), fontsize=8.5)
+    save(fig, "fig1_guarantee.png")
+
+
+def fig_adaptivity():
+    d = R["adaptivity"]
+    style = {"split conformal": ORANGE, "normalised": AQUA, "quantile regression (CQR)": BLUE}
+    fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.2))
+    for name, color in style.items():
+        m = d["methods"][name]
+        axes[0].plot(d["groups"], [100 * v for v in m["by_group"]], color=color, lw=2, marker="o", ms=5, mec="white", label=name)
+        axes[1].plot(d["groups"], m["width_by_group"], color=color, lw=2, marker="o", ms=5, mec="white", label=name)
+    axes[1].plot(d["groups"], d["ideal_width_by_group"], color=INK, lw=1.5, ls=":", label="ideal, knowing the true noise")
+    target_line(axes[0])
+    axes[0].set_ylabel("coverage, percent")
+    axes[0].set_title("Coverage where the data are quiet and where they are noisy")
+    axes[0].set_ylim(40, 102)
+    axes[1].set_ylabel("mean interval width")
+    axes[1].set_title("Interval width")
+    axes[1].legend(loc="upper left", fontsize=8.5)
+    for ax in axes:
+        ax.set_xlabel("region of the input (noise grows to the right)")
+    save(fig, "fig2_adaptivity.png")
