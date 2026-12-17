@@ -121,3 +121,59 @@ def small_data(rng, reps):
             acc.setdefault(name, []).append((metrics.coverage(lo, hi, y[te]), metrics.mean_width(lo, hi)))
     return {name: {"coverage": float(np.mean([v[0] for v in vals])), "coverage_sd": float(np.std([v[0] for v in vals])),
                    "width": float(np.mean([v[1] for v in vals])), "width_sd": float(np.std([v[1] for v in vals]))} for name, vals in acc.items()}
+
+
+def classification(rng, trainings, resplits):
+    """Prediction sets on noisy digits."""
+    X, y = data.noisy_digits(rng)
+    X = X / 16.0
+    configs = {"LAC": dict(method="lac", randomized=False), "APS": dict(method="aps"), "APS, not randomised": dict(method="aps", randomized=False),
+               "APS, top label always included": dict(method="aps", include_top=True),
+               "RAPS": dict(method="raps", lam=0.02, k_reg=2), "LAC, per class": dict(method="lac", randomized=False, per_class=True)}
+    acc, accuracy, size_cov = {}, [], {}
+    for t in range(trainings):
+        idx = rng.permutation(len(X))
+        tr, rest = idx[:700], idx[700:]
+        clf = LogisticRegression(max_iter=300, C=0.05).fit(X[tr], y[tr])
+        proba = clf.predict_proba(X[rest])
+        accuracy.append(clf.score(X[rest], y[rest]))
+        for _ in range(resplits):
+            perm = rng.permutation(len(rest))
+            cal, te = perm[:500], perm[500:]
+            for name, kw in configs.items():
+                c = ConformalClassifier(alpha=ALPHA, **kw).calibrate(proba[cal], y[rest][cal], rng)
+                sets = c.predict_sets(proba[te], rng)
+                by_class = metrics.coverage_by_class(sets, y[rest][te])
+                acc.setdefault(name, []).append((metrics.set_coverage(sets, y[rest][te]), metrics.mean_set_size(sets), np.nanmin(by_class), float((sets.sum(1) == 1).mean()), float((sets.sum(1) == 0).mean())))
+                hit, size = sets[np.arange(len(te)), y[rest][te]], np.minimum(sets.sum(1), 4)
+                for s in range(1, 5):
+                    if (size == s).sum() >= 5:
+                        size_cov.setdefault(name, {}).setdefault(s, []).append(hit[size == s].mean())
+    out = {"accuracy": float(np.mean(accuracy)), "methods": {}}
+    for name, rows in acc.items():
+        m = np.mean(rows, axis=0)
+        out["methods"][name] = {"coverage": float(m[0]), "size": float(m[1]), "worst_class": float(m[2]), "singletons": float(m[3]), "empty": float(m[4]),
+                                "by_size": {str(s): float(np.mean(v)) for s, v in sorted(size_cov[name].items())}}
+    return out
+
+
+def covariate_shift(rng, reps):
+    xa, ya = data.heteroscedastic(3000, rng)
+    model = gbr().fit(xa, ya)
+    rows = []
+    for shift in (0.0, 0.5, 1.0, 1.5, 2.0):
+        acc = []
+        for _ in range(reps):
+            xc, yc = data.heteroscedastic(1000, rng)
+            xt, yt = data.heteroscedastic(2000, rng, shift=shift)
+            plain = SplitConformal(model, ALPHA).calibrate(xc, yc).interval(xt)
+            true_w = lambda A, s=shift: data.shift_ratio(A, s)
+            exact = WeightedSplitConformal(model, true_w, ALPHA).calibrate(xc, yc).interval(xt)
+            est = WeightedSplitConformal(model, estimate_weights(xc, xt), ALPHA).calibrate(xc, yc).interval(xt)
+            finite = np.isfinite(exact[1])
+            acc.append((metrics.coverage(*plain, yt), metrics.coverage(*exact, yt), metrics.coverage(*est, yt), metrics.mean_width(*plain),
+                        float(np.mean((exact[1] - exact[0])[finite])) if finite.any() else np.nan, float(1 - finite.mean()), effective_sample_size(true_w(xc))))
+        m = np.nanmean(acc, axis=0)
+        rows.append({"shift": shift, "plain": float(m[0]), "true_weights": float(m[1]), "estimated_weights": float(m[2]), "plain_width": float(m[3]),
+                     "weighted_width": float(m[4]), "infinite_share": float(m[5]), "effective_sample_size": float(m[6])})
+    return rows
