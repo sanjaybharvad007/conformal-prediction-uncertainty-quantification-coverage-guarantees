@@ -284,3 +284,34 @@ docs/
 ```
 
 ---
+
+## 10. Testing
+
+- **The coverage formula**: for 12 combinations of calibration size and target, simulated coverage over 60,000 trials equals `⌈(n+1)(1−α)⌉/(n+1)` within 0.6 points; it holds for Cauchy, heavy-tailed and near-discrete scores alike.
+- **The Beta law** for the coverage of a fixed calibration set matches in mean and spread.
+- **Weighted quantile** reduces to the ordinary one with equal weights, moves toward heavy points, and returns infinity for an overwhelming test weight.
+- **Split conformal** equals a hand computation; covers with a constant model; a better model narrows intervals without changing coverage.
+- **Normalised and CQR** widen where noise is larger; CQR can also narrow a band that is too wide (negative correction).
+- **CV+** equals a direct leave-one-out computation point by point.
+- **Classification scores** on hand examples for LAC, APS (with and without randomisation) and RAPS; coverage at target for all three; per-class calibration repairs a neglected class; including the top label removes empty sets and cannot lower coverage.
+- **Covariate shift**: plain conformal loses coverage, true weights restore it, learned weights track the true ratio (correlation above 0.99 in logs).
+- **Adaptive conformal inference**: the update rule by hand; long-run miss rate 10% on three drifting streams and on an adversarial one.
+
+---
+
+## 11. References
+
+- Vovk, Gammerman, Shafer. *Algorithmic Learning in a Random World.* Springer, 2005.
+- Lei, G'Sell, Rinaldo, Tibshirani, Wasserman. *Distribution-Free Predictive Inference for Regression.* JASA, 2018. (Split conformal.)
+- Romano, Patterson, Candès. *Conformalized Quantile Regression.* NeurIPS 2019.
+- Barber, Candès, Ramdas, Tibshirani. *Predictive Inference with the Jackknife+.* Annals of Statistics, 2021.
+- Sadinle, Lei, Wasserman. *Least Ambiguous Set-Valued Classifiers with Bounded Error Levels.* JASA, 2019. (LAC.)
+- Romano, Sesia, Candès. *Classification with Valid and Adaptive Coverage.* NeurIPS 2020. (APS.)
+- Angelopoulos, Bates, Malik, Jordan. *Uncertainty Sets for Image Classifiers using Conformal Prediction.* ICLR 2021. (RAPS.)
+- Tibshirani, Barber, Candès, Ramdas. *Conformal Prediction Under Covariate Shift.* NeurIPS 2019.
+- Gibbs, Candès. *Adaptive Conformal Inference Under Distribution Shift.* NeurIPS 2021.
+- Angelopoulos, Bates. *A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification.* 2021.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
