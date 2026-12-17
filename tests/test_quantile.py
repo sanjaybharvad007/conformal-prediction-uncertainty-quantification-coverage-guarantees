@@ -16,3 +16,25 @@ def test_too_few_points_gives_an_infinite_threshold():
     assert conformal_quantile([1.0] * 8, 0.1) == float("inf")       # 9 * 0.9 = 8.1 -> needs the 9th of 8
     assert conformal_quantile([1.0] * 9, 0.1) == 1.0
     assert expected_coverage(8, 0.1) == 1.0
+
+
+@pytest.mark.parametrize("n", [9, 19, 50, 137])
+@pytest.mark.parametrize("alpha", [0.05, 0.1, 0.3])
+def test_average_coverage_is_exactly_the_formula(n, alpha):
+    rng = np.random.default_rng(n)
+    reps = 60_000
+    cal, test = rng.standard_normal((reps, n)), rng.standard_normal(reps)
+    k = rank_needed(n, alpha)
+    q = np.sort(cal, axis=1)[:, k - 1] if k <= n else np.full(reps, np.inf)
+    assert (test <= q).mean() == pytest.approx(expected_coverage(n, alpha), abs=0.006)
+    assert expected_coverage(n, alpha) >= 1 - alpha
+
+
+def test_coverage_given_one_calibration_set_follows_the_beta_law():
+    rng = np.random.default_rng(0)
+    n, alpha = 100, 0.1
+    cal = rng.random((20_000, n))
+    q = np.sort(cal, axis=1)[:, rank_needed(n, alpha) - 1]           # for uniform scores, coverage of a set = its threshold
+    a, b = coverage_beta(n, alpha)
+    assert q.mean() == pytest.approx(stats.beta(a, b).mean(), abs=0.001)
+    assert q.std() == pytest.approx(stats.beta(a, b).std(), rel=0.03)
