@@ -159,3 +159,41 @@ Diabetes data, 200 points available, linear model, 200 random draws.
 | Jackknife+ (200 fits) | 90.2% | 185 | 8 |
 
 CV+ uses every point both for fitting and for calibration. The gain in average width is 2%; the gain in reliability is a halving of the variation. Jackknife+ costs 20 times more than CV+ for no further benefit here.
+
+### 5.5 Classification
+
+![Prediction sets](results/figures/fig3_classification.png)
+
+Digits with pixel noise; a logistic regression that is right 78.5% of the time. 200 calibration/test splits.
+
+| Method | Coverage | Labels per set | Worst digit | Empty sets | Coverage when the set has 1 / 2 / 3 / 4+ labels |
+|---|---:|---:|---:|---:|---|
+| LAC | 90.2% | 1.59 | 74.5% | 0.2% | 92.5 / 87.8 / 91.5 / 91.1 |
+| APS | 90.1% | 2.03 | 81.3% | 2.8% | 96.1 / 92.5 / 90.6 / 86.2 |
+| APS, not randomised | 90.2% | 2.71 | 82.2% | 5.7% | 97.3 / 96.9 / 95.6 / 93.7 |
+| APS, top label always included | 93.1% | 2.07 | 82.2% | 0% | 96.5 / 92.8 / 90.6 / 86.0 |
+| RAPS | 90.2% | 1.99 | 80.8% | 2.5% | 96.6 / 92.5 / 89.3 / 82.7 |
+| LAC, calibrated per class | 91.0% | 1.83 | 81.5% | 0.3% | 92.7 / 89.3 / 92.8 / 94.8 |
+
+- **A 78%-accurate classifier becomes a 90%-reliable one** at the cost of answering with 1.6 to 2 labels on average.
+- **LAC is the most efficient and the least fair**: one digit is covered 74.5% of the time.
+- **Per-class calibration repairs the worst digit** (81.5%) for a quarter of a label more. It cannot reach 90% per class here, since each class has only about 50 calibration points.
+- **Randomisation in APS is worth 0.7 labels per set** at the same coverage.
+- **APS did not give even coverage across set sizes** on this data (96% for single-label sets, 86% for sets of four or more), although it does in simulation with a perfectly calibrated classifier. Its adaptivity is only as good as the model's probabilities.
+
+### 5.6 Covariate shift
+
+![Covariate shift](results/figures/fig4_covariate_shift.png)
+
+Test inputs are moved toward the noisy region by `s` standard deviations; calibration inputs are not.
+
+| Shift | Ordinary conformal | Weighted, true ratio | Weighted, learned ratio | Width, weighted ÷ ordinary | Infinite intervals | Effective calibration points |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 89.9% | 89.9% | 89.9% | 1.0 | 0% | 1,000 |
+| 0.5 | 88.0% | 90.3% | 90.3% | 1.1 | 0% | 779 |
+| 1 | 82.1% | 90.3% | 90.3% | 1.4 | 0% | 371 |
+| 1.5 | 73.5% | 91.1% | 90.9% | 1.8 | 0.8% | 142 |
+| 2 | 63.6% | 92.9% | 92.7% | 2.3 | 8.9% | 55 |
+
+- **The density ratio can be learned from unlabeled inputs alone**, by training a classifier to tell calibration inputs from test inputs: the learned weights give the same coverage as the true ones.
+- **The repair consumes calibration data.** At a shift of 2, the 1,000 weighted points are worth 55, and when a test point is far outside the calibration data the method correctly answers "I cannot bound this" with an infinite interval.
