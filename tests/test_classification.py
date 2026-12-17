@@ -54,3 +54,38 @@ def test_coverage_is_at_the_target(method, randomized):
         c = ConformalClassifier(method, 0.1, randomized).calibrate(p[:300], y[:300], rng)
         cov.append(metrics.set_coverage(c.predict_sets(p[300:], rng), y[300:]))
     assert np.mean(cov) == pytest.approx(0.9, abs=0.008)
+
+
+def test_randomisation_keeps_the_coverage_and_shrinks_the_sets():
+    rng = np.random.default_rng(1)
+    p, y = simulate(rng, 30_000)
+    plain = ConformalClassifier("aps", 0.1, randomized=False).calibrate(p[:5000], y[:5000])
+    random = ConformalClassifier("aps", 0.1, randomized=True).calibrate(p[:5000], y[:5000], rng)
+    a, b = plain.predict_sets(p[5000:]), random.predict_sets(p[5000:], rng)
+    assert metrics.set_coverage(a, y[5000:]) == pytest.approx(0.9, abs=0.015) and metrics.set_coverage(b, y[5000:]) == pytest.approx(0.9, abs=0.015)
+    assert metrics.mean_set_size(b) < metrics.mean_set_size(a) - 0.2
+
+
+def test_including_the_top_label_removes_empty_sets_and_cannot_lower_coverage():
+    rng = np.random.default_rng(4)
+    p, y = simulate(rng, 30_000)
+    bare = ConformalClassifier("aps", 0.1, randomized=False).calibrate(p[:5000], y[:5000])
+    full = ConformalClassifier("aps", 0.1, randomized=False, include_top=True).calibrate(p[:5000], y[:5000])
+    a, b = bare.predict_sets(p[5000:]), full.predict_sets(p[5000:])
+    assert (a.sum(1) == 0).mean() > 0.01 and (b.sum(1) == 0).sum() == 0
+    assert (b | a == b).all() and metrics.set_coverage(b, y[5000:]) > metrics.set_coverage(a, y[5000:])
+
+
+def test_lac_gives_the_smallest_sets_and_aps_the_most_even_coverage():
+    rng = np.random.default_rng(2)
+    p, y = simulate(rng, 60_000)
+    out = {}
+    for method in ("lac", "aps"):
+        c = ConformalClassifier(method, 0.1, method != "lac").calibrate(p[:10_000], y[:10_000], rng)
+        sets = c.predict_sets(p[10_000:], rng)
+        confident = p[10_000:].max(axis=1) > 0.9
+        hit = sets[np.arange(50_000), y[10_000:]]
+        out[method] = (metrics.mean_set_size(sets), hit[confident].mean(), hit[~confident].mean())
+    assert out["lac"][0] < out["aps"][0]
+    assert abs(out["aps"][1] - out["aps"][2]) < 0.03                 # same coverage on easy and hard samples
+    assert out["lac"][1] - out["lac"][2] > 0.04                      # lac over-covers the easy ones, under-covers the hard
