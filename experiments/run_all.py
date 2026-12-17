@@ -177,3 +177,57 @@ def covariate_shift(rng, reps):
         rows.append({"shift": shift, "plain": float(m[0]), "true_weights": float(m[1]), "estimated_weights": float(m[2]), "plain_width": float(m[3]),
                      "weighted_width": float(m[4]), "infinite_share": float(m[5]), "effective_sample_size": float(m[6])})
     return rows
+
+
+def drift(rng, reps, length=6000):
+    out = {}
+    for kind in ("stable", "ramp", "jump"):
+        acc, curves = {}, {}
+        for _ in range(reps):
+            scores, _ = data.drifting_scores(length, rng, kind)
+            runs = {"calibrate once": online.fixed_calibration(scores, ALPHA, warmup=500)}
+            for gamma in (0.0, 0.001, 0.005, 0.02, 0.1):
+                q, miss, _ = online.adaptive_conformal(scores, ALPHA, gamma, window=500, warmup=500)
+                runs["rolling window" if gamma == 0 else f"adaptive, gamma {gamma:g}"] = (q, miss)
+            for name, (q, miss) in runs.items():
+                local = np.convolve(miss, np.ones(250) / 250, mode="valid")
+                finite = np.isfinite(q)
+                acc.setdefault(name, []).append((1 - miss.mean(), 1 - local.max(), float(np.mean(q[finite])), float(1 - finite.mean())))
+                curves.setdefault(name, []).append(1 - local[::50])
+        out[kind] = {name: {"coverage": float(np.mean([v[0] for v in vals])), "worst_window": float(np.mean([v[1] for v in vals])), "threshold": float(np.mean([v[2] for v in vals])),
+                            "infinite_share": float(np.mean([v[3] for v in vals])), "curve": np.mean(curves[name], axis=0).tolist()} for name, vals in acc.items()}
+    return out
+
+
+def model_quality(rng, reps):
+    acc = {}
+    for r in range(reps):
+        (xa, ya), (xc, yc), (xt, yt) = (data.heteroscedastic(n, rng) for n in (2000, 1000, 4000))
+        for name, model in (("predict the mean", Constant()), ("linear model", LinearRegression()), ("gradient boosting", gbr(r))):
+            lo, hi = SplitConformal(model, ALPHA).fit(xa, ya).calibrate(xc, yc).interval(xt)
+            acc.setdefault(name, []).append((metrics.coverage(lo, hi, yt), metrics.mean_width(lo, hi), float(np.sqrt(np.mean((model.predict(xt) - yt) ** 2)))))
+    return {name: {"coverage": float(np.mean([v[0] for v in vals])), "width": float(np.mean([v[1] for v in vals])), "rmse": float(np.mean([v[2] for v in vals]))} for name, vals in acc.items()}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--out", default=str(ROOT / "results" / "results.json"))
+    args = ap.parse_args()
+    q = args.quick
+    rng = np.random.default_rng(2025)
+    t0 = time.time()
+    res = {"alpha": ALPHA}
+    steps = [("guarantee", lambda: guarantee(rng, 300 if q else 5000)), ("adaptivity", lambda: adaptivity(rng, 2 if q else 30)), ("small_data", lambda: small_data(rng, 5 if q else 200)),
+             ("classification", lambda: classification(rng, 2 if q else 20, 3 if q else 10)), ("covariate_shift", lambda: covariate_shift(rng, 5 if q else 100)),
+             ("drift", lambda: drift(rng, 2 if q else 30, 2000 if q else 6000)), ("model_quality", lambda: model_quality(rng, 2 if q else 30))]
+    for name, fn in steps:
+        res[name] = fn()
+        print(f"{name}: {time.time() - t0:.0f} s", flush=True)
+    res["seconds"] = time.time() - t0
+    pathlib.Path(args.out).write_text(json.dumps(res))
+    print(f"wrote {args.out}")
+
+
+if __name__ == "__main__":
+    main()
