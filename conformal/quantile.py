@@ -13,3 +13,25 @@ import numpy as np
 
 def rank_needed(n: int, alpha: float) -> int:
     return math.ceil((n + 1) * (1 - alpha))
+
+
+def conformal_quantile(scores, alpha: float) -> float:
+    """The threshold on the score. Infinite when there are too few calibration
+    points to promise the requested coverage."""
+    scores = np.asarray(scores, dtype=np.float64)
+    k = rank_needed(len(scores), alpha)
+    if k > len(scores):
+        return float("inf")
+    return float(np.partition(scores, k - 1)[k - 1])
+
+
+def expected_coverage(n: int, alpha: float) -> float:
+    """Exact average coverage of split conformal with continuous scores."""
+    return min(rank_needed(n, alpha), n + 1) / (n + 1)
+
+
+def coverage_beta(n: int, alpha: float):
+    """For one fixed calibration set of size n, the coverage over future test
+    points is random: Beta(k, n + 1 - k). Returns (k, n + 1 - k)."""
+    k = rank_needed(n, alpha)
+    return k, n + 1 - k
