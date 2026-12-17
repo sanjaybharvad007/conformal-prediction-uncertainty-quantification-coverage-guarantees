@@ -229,3 +229,58 @@ A stream of 6,000 errors whose scale changes over time.
 - **Weighted conformal over-covers at large shifts** (92.9%), because the weights are so uneven that the quantile is set by a handful of points.
 
 ---
+
+## 7. Limitations
+
+- **Marginal guarantees only.** Nothing here guarantees coverage for a particular input, group or class, except per-class calibration (which needs enough data per class).
+- **Synthetic regression data** with one simple noise pattern. Real heteroscedasticity is messier and difficulty models are worse.
+- **One small classification dataset**, ten classes. RAPS is designed for hundreds of classes and has little to do here.
+- **Covariate shift only.** If the relation between inputs and outputs changes (label shift, concept drift), weighting by inputs does not help.
+- **The shift is one-dimensional and Gaussian**, so the density ratio is easy to learn. In high dimensions it is the hard part.
+- **Adaptive conformal inference is run on scores from a fixed model**; no model is retrained along the stream.
+- **No full (transductive) conformal prediction, no conformal risk control, no multi-output or structured outputs.**
+- **The `1 − 2α` worst-case bound of CV+/jackknife+ is not probed**; only typical behaviour is measured.
+
+---
+
+## 8. Reproducing
+
+Requirements: Python 3.10 or later, NumPy, SciPy, scikit-learn, Matplotlib, pytest.
+
+```bash
+pip install -r requirements.txt
+python3 -m pytest -q               # 52 tests, about 6 seconds
+python3 experiments/run_all.py     # about 2 minutes
+python3 scripts/report.py
+python3 examples/quickstart.py
+```
+
+One seed drives all experiments; numbers reproduce on the same library versions.
+
+---
+
+## 9. Repository layout
+
+```
+conformal/
+  quantile.py        the conformal quantile, its coverage law, the weighted version
+  regression.py      split, normalised, CQR, CV+ / jackknife+
+  classification.py  LAC, APS, RAPS; per-class calibration
+  shift.py           weighted conformal and density-ratio estimation
+  online.py          adaptive conformal inference
+  metrics.py         coverage and size, overall and by group
+  data.py            synthetic problems with known structure
+experiments/
+  run_all.py         seven experiments
+scripts/
+  report.py          figures and tables
+examples/            a short program
+tests/               52 tests
+results/             measurements, tables, figures
+docs/
+  THEORY.md          the proofs, in plain steps
+  DESIGN.md          implementation notes
+  EXPERIMENT_LOG.md  what was tried, in order
+```
+
+---
