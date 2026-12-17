@@ -41,3 +41,83 @@ class Constant:
 
 def gbr(seed=0, **kw):
     return GradientBoostingRegressor(n_estimators=100, random_state=seed, **kw)
+
+
+def guarantee(rng, reps):
+    """Coverage over many calibration sets, against the exact theory."""
+    xa, ya = data.heteroscedastic(3000, rng)
+    model = gbr().fit(xa, ya)
+    xp, yp = data.heteroscedastic(200_000, rng)
+    pool = np.abs(yp - model.predict(xp))
+    rows = []
+    for n in (10, 20, 50, 100, 500, 2000):
+        cov = np.empty(reps)
+        for r in range(reps):
+            idx = rng.integers(len(pool), size=n + 2000)
+            cov[r] = (pool[idx[n:]] <= conformal_quantile(pool[idx[:n]], ALPHA)).mean()
+        a, b = coverage_beta(n, ALPHA)
+        rows.append({"n": n, "mean": float(cov.mean()), "theory_mean": expected_coverage(n, ALPHA), "sd": float(cov.std()),
+                     "theory_sd": float(stats.beta(a, b).std()) if b > 0 else 0.0, "p05": float(np.percentile(cov, 5)), "below_target": float((cov < 1 - ALPHA).mean())})
+    # the shortcut that does not work: take the quantile of the errors on the training data itself
+    naive = []
+    for name, make in (("linear model", LinearRegression), ("gradient boosting", gbr), ("random forest", lambda: RandomForestRegressor(n_estimators=50, random_state=0, n_jobs=1))):
+        cov_naive, cov_split = [], []
+        for _ in range(max(3, reps // 400)):
+            xa, ya = data.heteroscedastic(1000, rng)
+            xt, yt = data.heteroscedastic(4000, rng)
+            m = make().fit(xa, ya)
+            q = np.quantile(np.abs(ya - m.predict(xa)), 1 - ALPHA)
+            cov_naive.append(np.mean(np.abs(yt - m.predict(xt)) <= q))
+            half = make().fit(xa[:500], ya[:500])
+            q2 = conformal_quantile(np.abs(ya[500:] - half.predict(xa[500:])), ALPHA)
+            cov_split.append(np.mean(np.abs(yt - half.predict(xt)) <= q2))
+        naive.append({"model": name, "training_residuals": float(np.mean(cov_naive)), "split_conformal": float(np.mean(cov_split))})
+    return {"by_size": rows, "naive": naive}
+
+
+def adaptivity(rng, reps):
+    """Same average coverage, very different coverage where it is hard."""
+    edges = np.array([0.5, 1.0, 1.5, 2.0])
+    labels = ["|x| < 0.5", "0.5 to 1", "1 to 1.5", "1.5 to 2", "|x| > 2"]
+    acc = {}
+    for r in range(reps):
+        (xa, ya), (xc, yc), (xt, yt) = (data.heteroscedastic(n, rng) for n in (3000, 1000, 6000))
+        q = lambda a: gbr(r, loss="quantile", alpha=a)
+        methods = {
+            "split conformal": SplitConformal(gbr(r), ALPHA),
+            "normalised": NormalizedConformal(gbr(r), gbr(r + 1), ALPHA, seed=r),
+            "quantile regression (CQR)": ConformalizedQuantileRegression(q(ALPHA / 2), q(1 - ALPHA / 2), ALPHA),
+        }
+        group = np.digitize(np.abs(xt[:, 0]), edges)
+        for name, m in methods.items():
+            lo, hi = m.fit(xa, ya).calibrate(xc, yc).interval(xt)
+            by = metrics.coverage_by_group(lo, hi, yt, group)
+            width = [float((hi - lo)[group == g].mean()) for g in range(5)]
+            acc.setdefault(name, []).append([metrics.coverage(lo, hi, yt), metrics.mean_width(lo, hi)] + [by[g] for g in range(5)] + width)
+        # the uncalibrated quantile band, for comparison
+        lo, hi = methods["quantile regression (CQR)"].low_model.predict(xt), methods["quantile regression (CQR)"].high_model.predict(xt)
+        acc.setdefault("quantile regression, not calibrated", []).append([metrics.coverage(lo, hi, yt), metrics.mean_width(lo, hi)] + [metrics.coverage_by_group(lo, hi, yt, group)[g] for g in range(5)] + [float((hi - lo)[group == g].mean()) for g in range(5)])
+    out = {"groups": labels, "methods": {}}
+    for name, rows in acc.items():
+        m = np.mean(rows, axis=0)
+        out["methods"][name] = {"coverage": float(m[0]), "width": float(m[1]), "by_group": m[2:7].tolist(), "width_by_group": m[7:12].tolist()}
+    ideal = 2 * stats.norm.ppf(1 - ALPHA / 2) * np.array([np.mean(data.noise_sd(x)) for x in (np.c_[np.linspace(lo_, hi_, 50)] for lo_, hi_ in ((0, .5), (.5, 1), (1, 1.5), (1.5, 2), (2, 3)))])
+    out["ideal_width_by_group"] = ideal.tolist()
+    return out
+
+
+def small_data(rng, reps):
+    """With little data, is giving up half of it for calibration worth it?"""
+    X, y = load_diabetes(return_X_y=True)
+    acc = {}
+    for _ in range(reps):
+        idx = rng.permutation(len(X))
+        tr, te = idx[:200], idx[200:]
+        split = SplitConformal(LinearRegression(), ALPHA).fit(X[tr[:100]], y[tr[:100]]).calibrate(X[tr[100:]], y[tr[100:]])
+        methods = {"split conformal (100 + 100)": split.interval(X[te]),
+                   "CV+ with 10 folds": CVPlus(LinearRegression, 10, ALPHA, seed=0).fit(X[tr], y[tr]).interval(X[te]),
+                   "jackknife+": CVPlus(LinearRegression, 200, ALPHA, seed=0).fit(X[tr], y[tr]).interval(X[te])}
+        for name, (lo, hi) in methods.items():
+            acc.setdefault(name, []).append((metrics.coverage(lo, hi, y[te]), metrics.mean_width(lo, hi)))
+    return {name: {"coverage": float(np.mean([v[0] for v in vals])), "coverage_sd": float(np.std([v[0] for v in vals])),
+                   "width": float(np.mean([v[1] for v in vals])), "width_sd": float(np.std([v[1] for v in vals]))} for name, vals in acc.items()}
