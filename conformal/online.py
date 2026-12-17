@@ -13,3 +13,23 @@ def _level_quantile(history, level):
     if level <= 0.0:
         return 0.0
     return float(np.quantile(history, level, method="higher"))
+
+
+def adaptive_conformal(scores, alpha: float = 0.1, gamma: float = 0.005, window: int = 500, warmup: int = 100):
+    """Run through a stream of scores. At each step, set a threshold from the
+    previous `window` scores, see whether the new score exceeds it, and update.
+
+    Returns (thresholds, miss flags, alpha_t), each of length len(scores) - warmup.
+    gamma = 0 is a rolling-window split conformal with no adaptation.
+    """
+    scores = np.asarray(scores, np.float64)
+    a = alpha
+    thresholds, misses, levels = [], [], []
+    for t in range(warmup, len(scores)):
+        q = _level_quantile(scores[max(0, t - window):t], 1.0 - a)
+        miss = scores[t] > q
+        thresholds.append(q)
+        misses.append(miss)
+        levels.append(a)
+        a = a + gamma * (alpha - miss)
+    return np.array(thresholds), np.array(misses), np.array(levels)
