@@ -81,3 +81,42 @@ Everything else in this repository is a different choice of score, or a repair f
 | `metrics.py` | coverage, width, by group, by class, by set size | |
 
 ---
+
+## 4. Using it
+
+```python
+from conformal.regression import ConformalizedQuantileRegression
+from conformal.classification import ConformalClassifier
+
+cqr = ConformalizedQuantileRegression(low_model, high_model, alpha=0.1)   # any models with fit / predict
+cqr.fit(X_train, y_train).calibrate(X_cal, y_cal)
+lower, upper = cqr.interval(X_new)
+
+sets = ConformalClassifier("aps", alpha=0.1, include_top=True)
+sets.calibrate(model.predict_proba(X_cal), y_cal, rng)
+inside = sets.predict_sets(model.predict_proba(X_new), rng)              # boolean matrix: samples x labels
+```
+
+A runnable version: [`examples/quickstart.py`](examples/quickstart.py).
+
+---
+
+## 5. Results
+
+Target coverage 90% throughout. Full tables: [`results/tables.md`](results/tables.md).
+
+### 5.1 The guarantee
+
+The figure at the top. 5,000 random calibration sets per size; coverage measured on 2,000 new points each.
+
+| Calibration points | Mean coverage | Theory | 5th percentile | Sets below 90% |
+|---:|---:|---:|---:|---:|
+| 10 | 90.9% | 90.9% | 74.4% | 35% |
+| 50 | 90.1% | 90.2% | 82.2% | 44% |
+| 100 | 90.2% | 90.1% | 84.9% | 45% |
+| 500 | 90.0% | 90.0% | 87.5% | 47% |
+| 2,000 | 90.0% | 90.0% | 88.4% | 49% |
+
+- **The mean is exact**, and slightly above 90% for small sets because of the rounding up in `k`.
+- **Nearly half of all calibration sets give slightly under 90%** on their own future data. The promise is about the average over calibration sets. For one fixed set the coverage is a Beta-distributed random number, tightly concentrated only when the set is large. The measured spread matches the Beta law (8.4 against 8.3 points at `n = 10`).
+- **Held-out data are not optional.** A model's errors on its own training data are smaller than its errors on new data, by an amount that depends on how much it memorised.
