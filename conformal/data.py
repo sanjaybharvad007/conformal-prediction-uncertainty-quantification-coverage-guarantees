@@ -9,3 +9,12 @@ def heteroscedastic(n: int, rng, shift: float = 0.0, dim: int = 3):
     X[:, 0] += shift
     y = np.sin(2 * X[:, 0]) + 0.5 * X[:, 1] + noise_sd(X) * rng.standard_normal(n)
     return X, y
+
+
+def noise_sd(X):
+    return 0.2 + 0.6 * np.abs(X[:, 0])
+
+
+def shift_ratio(X, shift: float):
+    """Density of x under the shifted distribution divided by the original: exp(shift x0 - shift^2 / 2)."""
+    return np.exp(shift * X[:, 0] - 0.5 * shift * shift)
