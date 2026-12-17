@@ -14,3 +14,13 @@ class WeightedSplitConformal:
     def __init__(self, model, weight_fn, alpha: float = 0.1):
         """weight_fn(X) -> density ratio test/calibration at each row, up to a constant."""
         self.model, self.weight_fn, self.alpha = model, weight_fn, alpha
+
+    def calibrate(self, X, y):
+        self.scores = np.abs(y - self.model.predict(X))
+        self.weights = self.weight_fn(X)
+        return self
+
+    def interval(self, X):
+        pred = self.model.predict(X)
+        q = weighted_quantile(self.scores, self.weights, self.weight_fn(X), self.alpha)
+        return pred - q, pred + q
