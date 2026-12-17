@@ -86,3 +86,29 @@ class CVPlus:
     train on it, and the interval combines the fold models' predictions with
     those errors. folds = len(X) gives jackknife+. Guaranteed coverage is
     1 - 2 alpha; in practice it is close to 1 - alpha."""
+
+    def __init__(self, make_model, folds: int = 10, alpha: float = 0.1, seed: int = 0):
+        self.make_model, self.folds, self.alpha, self.seed = make_model, folds, alpha, seed
+
+    def fit(self, X, y):
+        n = len(X)
+        folds = min(self.folds, n)
+        self.fold_of = np.random.default_rng(self.seed).permutation(n) % folds
+        self.models, self.residuals = [], np.empty(n)
+        for k in range(folds):
+            held = self.fold_of == k
+            model = self.make_model().fit(X[~held], y[~held])
+            self.residuals[held] = np.abs(y[held] - model.predict(X[held]))
+            self.models.append(model)
+        return self
+
+    def interval(self, X):
+        n = len(self.residuals)
+        preds = np.stack([m.predict(X) for m in self.models])[self.fold_of]          # (n, test): the model that left point i out
+        lower_all = np.sort(preds - self.residuals[:, None], axis=0)
+        upper_all = np.sort(preds + self.residuals[:, None], axis=0)
+        k_low = int(np.floor(self.alpha * (n + 1)))                                   # k-th smallest of the lower ends
+        k_high = int(np.ceil((1 - self.alpha) * (n + 1)))                             # k-th smallest of the upper ends
+        lower = lower_all[k_low - 1] if k_low >= 1 else np.full(X.shape[0], -np.inf)
+        upper = upper_all[k_high - 1] if k_high <= n else np.full(X.shape[0], np.inf)
+        return lower, upper
