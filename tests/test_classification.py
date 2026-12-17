@@ -89,3 +89,31 @@ def test_lac_gives_the_smallest_sets_and_aps_the_most_even_coverage():
     assert out["lac"][0] < out["aps"][0]
     assert abs(out["aps"][1] - out["aps"][2]) < 0.03                 # same coverage on easy and hard samples
     assert out["lac"][1] - out["lac"][2] > 0.04                      # lac over-covers the easy ones, under-covers the hard
+
+
+def test_per_class_calibration_fixes_a_neglected_class():
+    rng = np.random.default_rng(3)
+    p, y = simulate(rng, 40_000, classes=4)
+    p[:, 3] *= 0.25                                                  # the model under-rates class 3
+    p /= p.sum(1, keepdims=True)
+    plain = ConformalClassifier("lac", 0.1, False).calibrate(p[:10_000], y[:10_000])
+    fair = ConformalClassifier("lac", 0.1, False, per_class=True).calibrate(p[:10_000], y[:10_000])
+    by_plain = metrics.coverage_by_class(plain.predict_sets(p[10_000:]), y[10_000:])
+    by_fair = metrics.coverage_by_class(fair.predict_sets(p[10_000:]), y[10_000:])
+    assert by_plain[3] < 0.8 and by_fair.min() > 0.87 and len(set(fair.q)) == 4
+
+
+def test_set_metrics():
+    sets = np.array([[True, False, False], [True, True, False], [False, True, True], [True, True, True]])
+    y = np.array([0, 2, 2, 1])
+    assert metrics.set_coverage(sets, y) == 0.75 and metrics.mean_set_size(sets) == 2.0
+    assert metrics.coverage_by_set_size(sets, y) == {1: 1.0, 2: 0.5, 3: 1.0}
+    by = metrics.coverage_by_class(sets, y)
+    assert by[0] == 1.0 and by[1] == 1.0 and by[2] == 0.5
+
+
+def test_errors():
+    with pytest.raises(ValueError):
+        all_scores(P, "magic")
+    with pytest.raises(ValueError):
+        ConformalClassifier("aps").calibrate(P, np.array([0, 2]))
